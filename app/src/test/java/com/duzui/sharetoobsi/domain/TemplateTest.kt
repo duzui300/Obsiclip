@@ -80,4 +80,17 @@ class TemplateTest {
             Template.render("{nope}", TemplateValues(text = "x")),
         )
     }
+
+    @Test
+    fun `pathProblem catches blank, missing filename, and unresolved placeholders`() {
+        assertEquals(PathProblem.Blank, Template.pathProblem("   "))
+        assertEquals(PathProblem.MissingFilename, Template.pathProblem("30-Reading/Book/.md"))
+        assertEquals(PathProblem.MissingFilename, Template.pathProblem("30-Reading/Book/"))
+        assertEquals(PathProblem.MissingFilename, Template.pathProblem("30-Reading//Note.md"))
+        assertEquals(
+            PathProblem.UnresolvedPlaceholder,
+            Template.pathProblem("30-Reading/{unknown}.md"),
+        )
+        assertEquals(null, Template.pathProblem("30-Reading/Book/本心.md"))
+    }
 }

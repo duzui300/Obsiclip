@@ -25,6 +25,25 @@ data class CleanupOptions(
  * break look identical from here, so it stays behind a switch and bails out of
  * anything that resembles a list or a heading.
  */
+enum class LineDisposition {
+    Kept,
+    Edited,
+    DroppedByRule,
+    DroppedLoneUrl,
+    DroppedLinkFooter,
+}
+
+data class LineInspection(
+    val original: String,
+    val result: String,
+    val disposition: LineDisposition,
+)
+
+data class CleanupInspection(
+    val lines: List<LineInspection>,
+    val output: String,
+)
+
 object Cleanup {
 
     private val CJK = Regex(
@@ -61,18 +80,37 @@ object Cleanup {
         profile: SourceProfile,
         options: CleanupOptions = CleanupOptions(),
         extraLineRules: List<Regex> = emptyList(),
-    ): String {
+    ): String = inspect(raw, profile, options, extraLineRules).output
+
+    /**
+     * Runs the exact same pipeline as [clean] while recording what happened to each input
+     * line during boilerplate stripping, so the rule editor can preview rules live.
+     */
+    fun inspect(
+        raw: String,
+        profile: SourceProfile,
+        options: CleanupOptions = CleanupOptions(),
+        extraLineRules: List<Regex> = emptyList(),
+    ): CleanupInspection {
         var text = raw
         if (options.normalize) text = normalize(text)
-        if (options.stripBoilerplate || options.stripLoneUrlLines || options.dropLinkFooterLines) {
-            text = stripBoilerplate(
+        val inspectedLines = if (
+            options.stripBoilerplate || options.stripLoneUrlLines || options.dropLinkFooterLines
+        ) {
+            inspectBoilerplate(
                 text = text,
                 profile = profile,
                 extraLineRules = extraLineRules,
+                stripProfileRules = options.stripBoilerplate,
                 dropLoneUrls = options.stripLoneUrlLines,
                 dropLinkFooters = options.dropLinkFooterLines,
             )
+        } else {
+            text.lines().map { LineInspection(it, it, LineDisposition.Kept) }
         }
+        text = inspectedLines
+            .filter { it.disposition == LineDisposition.Kept || it.disposition == LineDisposition.Edited }
+            .joinToString("\n") { it.result }
         if (options.unwrapLines) text = unwrapLines(text)
         if (options.collapseBlankLines) text = collapseBlankLines(text)
         text = trimLines(text)
@@ -81,7 +119,7 @@ object Cleanup {
         text = text.trim()
         if (options.wrapHighlight) text = wrapHighlight(text)
         if (options.wrapQuote) text = wrapQuote(text)
-        return text.trim()
+        return CleanupInspection(lines = inspectedLines, output = text.trim())
     }
 
     private fun normalize(text: String): String = text
@@ -91,40 +129,42 @@ object Cleanup {
         .replace(ZERO_WIDTH, "")
 
     /**
-     * Drops whole lines: bare links, `label + link` footers, plus whatever the source
-     * profile and the user's own rules reject. Inline patterns edit within a line instead,
-     * so `quote https://t.co/x` keeps the quote.
+     * Classifies and transforms each line: bare links, `label + link` footers, plus
+     * whatever the source profile and the user's own rules reject. Inline patterns edit
+     * within a line instead, so `quote https://t.co/x` keeps the quote.
      *
      * Lines are classified *before* the inline patterns run, because once the URLs are
      * gone a footer like `開始免費閱讀這本書：https://…` is indistinguishable from a short
      * line of the quote.
      */
-    private fun stripBoilerplate(
+    private fun inspectBoilerplate(
         text: String,
         profile: SourceProfile,
         extraLineRules: List<Regex>,
+        stripProfileRules: Boolean,
         dropLoneUrls: Boolean,
         dropLinkFooters: Boolean,
-    ): String {
-        val lineRules = buildList {
-            if (dropLoneUrls) add(LONE_URL_LINE)
-            addAll(profile.linePatterns)
-            addAll(extraLineRules)
-        }
+    ): List<LineInspection> {
+        val profileRules = if (stripProfileRules) profile.linePatterns + extraLineRules else emptyList()
+        val inlineRules = if (stripProfileRules) profile.inlinePatterns else emptyList()
 
-        val kept = text.lines()
-            .filterNot { line ->
-                val trimmed = line.trim()
-                when {
-                    trimmed.isEmpty() -> false
-                    lineRules.any { it.matches(trimmed) } -> true
-                    dropLinkFooters && isLinkFooter(trimmed) -> true
-                    else -> false
+        return text.lines().map { line ->
+            val trimmed = line.trim()
+            when {
+                trimmed.isEmpty() -> LineInspection(line, line, LineDisposition.Kept)
+                dropLoneUrls && LONE_URL_LINE.matches(trimmed) ->
+                    LineInspection(line, "", LineDisposition.DroppedLoneUrl)
+                profileRules.any { it.matches(trimmed) } ->
+                    LineInspection(line, "", LineDisposition.DroppedByRule)
+                dropLinkFooters && isLinkFooter(trimmed) ->
+                    LineInspection(line, "", LineDisposition.DroppedLinkFooter)
+                else -> {
+                    val edited = inlineRules.fold(line) { acc, pattern -> pattern.replace(acc, "") }
+                    val disposition = if (edited != line) LineDisposition.Edited else LineDisposition.Kept
+                    LineInspection(line, edited, disposition)
                 }
             }
-            .joinToString("\n")
-
-        return profile.inlinePatterns.fold(kept) { acc, pattern -> pattern.replace(acc, "") }
+        }
     }
 
     /** `開始免費閱讀這本書：https://…` — a short label whose line ends in a link. */

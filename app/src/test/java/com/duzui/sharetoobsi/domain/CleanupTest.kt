@@ -142,4 +142,48 @@ class CleanupTest {
             ),
         )
     }
+
+    @Test
+    fun `disabling stripBoilerplate keeps profile rules off even when lone urls are still dropped`() {
+        val input = "Two points. http://a.co/xyz\nhttps://a.co/only\n—— from 《Meditations》 by Marcus"
+        val options = CleanupOptions(
+            stripBoilerplate = false,
+            stripLoneUrlLines = true,
+            dropLinkFooterLines = true,
+            unwrapLines = false,
+            wrapQuote = false,
+        )
+        assertEquals(
+            "Two points. http://a.co/xyz\n—— from 《Meditations》 by Marcus",
+            Cleanup.clean(input, SourceProfiles.KINDLE, options),
+        )
+    }
+
+    @Test
+    fun `inspect reports per line dispositions matching the cleaned output`() {
+        val input = """
+            我在 平野啓一郎 所著的《本心》中讀到：
+            「僕にはまだ、お母さんが必要なんだよ。」 http://a.co/x
+            https://a.co/lone
+            開始免費閱讀這本書：https://read.amazon.co.jp/kp/kshare?asin=123
+            Plain line
+        """.trimIndent()
+
+        val result = Cleanup.inspect(input, SourceProfiles.KINDLE, plain)
+
+        assertEquals(
+            listOf(
+                LineDisposition.DroppedByRule,
+                LineDisposition.Edited,
+                LineDisposition.DroppedLoneUrl,
+                LineDisposition.DroppedLinkFooter,
+                LineDisposition.Kept,
+            ),
+            result.lines.map { it.disposition },
+        )
+        assertEquals(
+            "「僕にはまだ、お母さんが必要なんだよ。」\nPlain line",
+            result.output,
+        )
+    }
 }

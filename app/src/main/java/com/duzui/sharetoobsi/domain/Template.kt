@@ -21,6 +21,13 @@ data class TemplateValues(
  * collapses to `> — 《反建築論》1976`; with nothing at all the line disappears rather than
  * leaving a stray `> —`; and with no title the brackets go too, rather than leaving `《》`.
  */
+/** Problems that make a resolved vault path unsafe to write to. */
+enum class PathProblem {
+    Blank,
+    MissingFilename,
+    UnresolvedPlaceholder,
+}
+
 object Template {
 
     private const val BRACES = """\{\{?\s*([A-Za-z_]+)\s*\}?\}"""
@@ -92,6 +99,20 @@ object Template {
         "page" to values.page.orEmpty(),
         "date" to values.date.orEmpty(),
     )
+
+    /**
+     * Checks a substituted vault path for empty segments or leftover placeholders — e.g.
+     * `30-Reading/Book/.md` when `{title}` is blank because no book has been added yet.
+     */
+    fun pathProblem(resolvedPath: String): PathProblem? {
+        val trimmed = resolvedPath.trim()
+        if (trimmed.isEmpty()) return PathProblem.Blank
+        if (PLACEHOLDER.containsMatchIn(trimmed)) return PathProblem.UnresolvedPlaceholder
+        if (trimmed.endsWith("/") || trimmed.contains("//")) return PathProblem.MissingFilename
+        val fileName = trimmed.substringAfterLast('/')
+        if (fileName.isEmpty() || fileName == ".md") return PathProblem.MissingFilename
+        return null
+    }
 
     /** Every placeholder name, for the settings screen's cheat sheet. */
     val placeholders: List<String> =
