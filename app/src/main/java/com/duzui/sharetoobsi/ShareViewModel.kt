@@ -87,8 +87,7 @@ data class ShareUiState(
     /** A finished run the user has not looked at yet. */
     val pendingImportCount: Int = 0,
     /** Failed sends waiting in the outbox for a foreground retry. */
-    val outboxCount: Int = 0,
-) {
+    val outboxCount: Int = 0,) {
     /**
      * An explicit selection first, then the user's chosen default, then whatever sorts
      * first — so there is always somewhere to write.
@@ -166,8 +165,7 @@ data class TargetDraft(
     val name: String = "",
     val path: String = "",
     val heading: String = "",
-    val formatId: Long? = null,
-)
+    val formatId: Long? = null,)
 
 /**
  * One collected highlight, with the two things review is for: whether it goes in, and what
@@ -180,8 +178,7 @@ data class ImportEntry(
     val suspect: Boolean = false,
     /** The same passage is already in this note, going by what was written before. */
     val alreadyImported: Boolean = false,
-    val included: Boolean = true,
-)
+    val included: Boolean = true,)
 
 /** What the add/edit book form collects. */
 data class BookDraft(
@@ -189,8 +186,19 @@ data class BookDraft(
     val title: String = "",
     val author: String = "",
     val year: String = "",
-    val createSkeleton: Boolean = false,
-)
+    val createSkeleton: Boolean = false,)
+
+/** Transient feedback shown in a snackbar; [undoable] offers an immediate Undo action. */
+data class UiNotice(
+    val text: String,
+    val undoable: Boolean = false,)
+
+private sealed interface UndoAction {
+    data class RestoreTarget(val target: TargetEntity, val wasDefault: Boolean) : UndoAction
+    data class RestoreBook(val book: BookEntity) : UndoAction
+    data class RestoreFormat(val format: FormatEntity, val affectedTargetIds: List<Long>) : UndoAction
+    data class RestoreProfile(val profile: ProfileEntity, val affectedPackages: List<String>) : UndoAction
+}
 
 class ShareViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -206,8 +214,15 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(ShareUiState())
     val state: StateFlow<ShareUiState> = _state.asStateFlow()
 
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    private val _notice = MutableStateFlow<UiNotice?>(null)
+    val notice: StateFlow<UiNotice?> = _notice.asStateFlow()
+
+    private var lastUndo: UndoAction? = null
+
+    private fun postMessage(text: String, undo: UndoAction? = null) {
+        lastUndo = undo
+        _notice.value = UiNotice(text = text, undoable = undo != null)
+    }
 
     /** A target chosen before the list finished loading, e.g. from a Direct Share shortcut. */
     private var pendingTargetId: Long? = null
@@ -349,7 +364,7 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun readFromClipboard(text: String?, quiet: Boolean = false) {
         if (text.isNullOrBlank()) {
-            if (!quiet) _message.value = str(R.string.vm_clipboard_empty)
+            if (!quiet) postMessage(str(R.string.vm_clipboard_empty))
             return
         }
         _state.update {
@@ -412,7 +427,7 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
         if (text.isBlank()) return
         getApplication<Application>().getSystemService(ClipboardManager::class.java)
             ?.setPrimaryClip(ClipData.newPlainText(str(R.string.clip_label), text))
-        _message.value = str(R.string.vm_copied)
+        postMessage(str(R.string.vm_copied))
     }
 
     fun loadFromHistory(entry: HistoryEntity) {
@@ -458,7 +473,7 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
     fun saveBook(draft: BookDraft) {
         val title = draft.title.trim()
         if (title.isEmpty()) {
-            _message.value = str(R.string.vm_need_book_title)
+            postMessage(str(R.string.vm_need_book_title))
             return
         }
         viewModelScope.launch {
@@ -480,14 +495,13 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
             if (draft.createSkeleton) {
                 val path = previewBookPath(title)
                 if (writeSkeleton(title, path, draft.author.trim(), draft.year.trim())) {
-                    _message.value = str(R.string.vm_book_saved_skeleton, title)
+                    postMessage(str(R.string.vm_book_saved_skeleton, title))
                 }
             } else {
-                _message.value = if (existing == null) {
-                    str(R.string.vm_book_added, title)
-                } else {
-                    str(R.string.vm_book_saved, title)
-                }
+                postMessage(
+                    if (existing == null) str(R.string.vm_book_added, title)
+                    else str(R.string.vm_book_saved, title)
+                )
             }
         }
     }
@@ -503,6 +517,7 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
         _state.update {
             if (it.selectedBookId == book.id) it.copy(selectedBookId = null) else it
         }
+        postMessage(str(R.string.vm_deleted_item, book.title), UndoAction.RestoreBook(book))
     }
 
     fun moveBook(fromIndex: Int, toIndex: Int) {
@@ -529,12 +544,12 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
     fun saveTarget(draft: TargetDraft) {
         val name = draft.name.trim()
         if (name.isEmpty()) {
-            _message.value = str(R.string.vm_need_target_name)
+            postMessage(str(R.string.vm_need_target_name))
             return
         }
         val path = draft.path.trim().ifBlank { _state.value.settings.pathTemplate }
         if (path.isBlank()) {
-            _message.value = str(R.string.vm_need_target_path)
+            postMessage(str(R.string.vm_need_target_path))
             return
         }
 
@@ -552,11 +567,10 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
             )
             pendingTargetId = id
             _state.update { it.copy(selectedTargetId = id) }
-            _message.value = if (existing == null) {
-                str(R.string.vm_target_added, name)
-            } else {
-                str(R.string.vm_target_saved, name)
-            }
+            postMessage(
+                if (existing == null) str(R.string.vm_target_added, name)
+                else str(R.string.vm_target_saved, name)
+            )
         }
     }
 
@@ -576,18 +590,26 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteTarget(target: TargetEntity) {
-        viewModelScope.launch { targets.delete(target.id) }
+        val wasDefault = _state.value.settings.defaultTargetId == target.id
+        viewModelScope.launch {
+            targets.delete(target.id)
+            if (wasDefault) container.settings.update { it.copy(defaultTargetId = null) }
+        }
         if (pendingTargetId == target.id) pendingTargetId = null
         _state.update {
             if (it.selectedTargetId == target.id) it.copy(selectedTargetId = null) else it
         }
+        postMessage(
+            str(R.string.vm_deleted_item, target.name),
+            UndoAction.RestoreTarget(target, wasDefault),
+        )
     }
 
     // ---- output formats ----------------------------------------------------
 
     fun saveFormat(rowId: Long?, name: String, template: String) {
         if (name.isBlank()) {
-            _message.value = str(R.string.vm_need_format_name)
+            postMessage(str(R.string.vm_need_format_name))
             return
         }
         viewModelScope.launch {
@@ -600,18 +622,21 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
                     sortOrder = existing?.sortOrder ?: _state.value.formats.size,
                 )
             )
-            _message.value = str(R.string.vm_format_saved, name)
+            postMessage(str(R.string.vm_format_saved, name))
         }
     }
 
     fun deleteFormat(row: FormatEntity) {
+        val affected = _state.value.savedTargets.filter { it.formatId == row.id }
         viewModelScope.launch {
             formatDao.delete(row.id)
             // Targets pointing at it fall back to the default rather than to nothing.
-            _state.value.savedTargets
-                .filter { it.formatId == row.id }
-                .forEach { targets.upsert(it.copy(formatId = null)) }
+            affected.forEach { targets.upsert(it.copy(formatId = null)) }
         }
+        postMessage(
+            str(R.string.vm_deleted_item, row.name),
+            UndoAction.RestoreFormat(row, affected.map { it.id }),
+        )
     }
 
     // ---- user profiles -----------------------------------------------------
@@ -624,7 +649,7 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
         template: String,
     ) {
         if (name.isBlank()) {
-            _message.value = str(R.string.vm_need_rule_name)
+            postMessage(str(R.string.vm_need_rule_name))
             return
         }
         viewModelScope.launch {
@@ -645,18 +670,53 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
                 val edited = assembled.firstOrNull { it.id == userProfileId(id) }
                 current.copy(profile = edited ?: current.profile, payloadOverride = null)
             }
-            _message.value = str(R.string.vm_rule_saved, name)
+            postMessage(str(R.string.vm_rule_saved, name))
         }
     }
 
     fun deleteUserProfile(row: ProfileEntity) {
+        val affectedPackages = _state.value.appMappings
+            .filterValues { it == userProfileId(row.id) }
+            .keys
+            .toList()
         viewModelScope.launch {
             profiles.delete(row.id)
             // Mappings pointing at it would resolve to nothing, so clear them with it.
-            _state.value.appMappings
-                .filterValues { it == userProfileId(row.id) }
-                .keys
-                .forEach { appProfiles.delete(it) }
+            affectedPackages.forEach { appProfiles.delete(it) }
+        }
+        postMessage(
+            str(R.string.vm_deleted_item, row.name),
+            UndoAction.RestoreProfile(row, affectedPackages),
+        )
+    }
+
+    fun undoLastDelete() {
+        val action = lastUndo ?: return
+        lastUndo = null
+        viewModelScope.launch {
+            when (action) {
+                is UndoAction.RestoreTarget -> {
+                    val id = targets.upsert(action.target)
+                    if (action.wasDefault) {
+                        container.settings.update { it.copy(defaultTargetId = id) }
+                    }
+                }
+                is UndoAction.RestoreBook -> bookDao.upsert(action.book)
+                is UndoAction.RestoreFormat -> {
+                    val id = formatDao.upsert(action.format)
+                    targets.all()
+                        .filter { it.id in action.affectedTargetIds }
+                        .forEach { targets.upsert(it.copy(formatId = id)) }
+                }
+                is UndoAction.RestoreProfile -> {
+                    val id = profiles.upsert(action.profile)
+                    val profileId = userProfileId(id)
+                    action.affectedPackages.forEach { pkg ->
+                        appProfiles.upsert(AppProfileEntity(pkg, profileId))
+                    }
+                }
+            }
+            postMessage(str(R.string.vm_restored))
         }
     }
 
@@ -682,22 +742,24 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
                 mode = _state.value.settings.mode,
             )
         )
-        _message.value = when (outcome) {
+        postMessage(
+            when (outcome) {
             is SendOutcome.Dispatched -> str(R.string.vm_resent_to, entry.targetPath)
             SendOutcome.NoObsidian -> str(R.string.vm_no_obsidian)
             is SendOutcome.Failed -> str(R.string.vm_resend_failed, outcome.message)
-        }
+            }
+        )
     }
 
     fun clearHistory() {
         viewModelScope.launch {
             _state.value.history.forEach { history.delete(it.id) }
-            _message.value = str(R.string.vm_history_cleared)
+            postMessage(str(R.string.vm_history_cleared))
         }
     }
 
     fun messageShown() {
-        _message.value = null
+        _notice.value = null
     }
 
     // ---- Kindle notebook import -------------------------------------------
@@ -715,7 +777,7 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
             android.content.Intent(ACTION_ARM_KINDLE_IMPORT)
                 .setPackage(getApplication<Application>().packageName)
         )
-        _message.value = str(R.string.vm_import_armed)
+        postMessage(str(R.string.vm_import_armed))
     }
 
     /** How many highlights are waiting to be reviewed, for the settings entry point. */
@@ -729,7 +791,7 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
     fun onImportOpened() {
         val items = container.kindleImport.items()
         if (items.isEmpty()) {
-            _message.value = str(R.string.vm_import_nothing)
+            postMessage(str(R.string.vm_import_nothing))
             return
         }
         viewModelScope.launch {
@@ -754,7 +816,7 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
             if (_state.value.settings.autoWriteImports) {
                 writeImport()
             } else {
-                _message.value = str(R.string.vm_import_ready, entries.size)
+                postMessage(str(R.string.vm_import_ready, entries.size))
             }
         }
     }
@@ -795,7 +857,7 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
         val current = _state.value
         val chosen = current.importEntries.filter { it.included }
         if (chosen.isEmpty()) {
-            _message.value = str(R.string.vm_import_none)
+            postMessage(str(R.string.vm_import_none))
             return
         }
 
@@ -822,11 +884,13 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
         container.kindleImport.clear()
         _state.update { it.copy(importEntries = emptyList(), pendingImportCount = 0) }
 
-        _message.value = when (outcome) {
+        postMessage(
+            when (outcome) {
             is SendOutcome.Dispatched -> str(R.string.vm_import_written, chosen.size, current.targetPath)
             SendOutcome.NoObsidian -> str(R.string.vm_batch_queued)
             is SendOutcome.Failed -> str(R.string.vm_batch_failed, outcome.message)
-        }
+            }
+        )
     }
 
     // ---- sending -----------------------------------------------------------
@@ -834,7 +898,7 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
     fun send() {
         val current = _state.value
         if (current.raw.isBlank()) {
-            _message.value = str(R.string.vm_nothing_to_write)
+            postMessage(str(R.string.vm_nothing_to_write))
             return
         }
 
@@ -860,12 +924,14 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
 
         record(current, outcome)
 
-        _message.value = when (outcome) {
+        postMessage(
+            when (outcome) {
             is SendOutcome.Dispatched ->
                 if (outcome.viaClipboard) str(R.string.vm_sent_clipboard) else str(R.string.vm_sent)
             SendOutcome.NoObsidian -> str(R.string.vm_send_no_obsidian)
             is SendOutcome.Failed -> str(R.string.vm_send_failed, outcome.message)
-        }
+            }
+        )
     }
 
     /** Retries only ever happen while the app is on screen — see the note on the outbox. */
@@ -873,7 +939,7 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val queued = outbox.observeAll().first()
             if (queued.isEmpty()) {
-                _message.value = str(R.string.vm_queue_empty)
+                postMessage(str(R.string.vm_queue_empty))
                 return@launch
             }
             var sent = 0
@@ -897,7 +963,7 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
                     failed++
                 }
             }
-            _message.value = str(R.string.vm_retry_done, sent, failed)
+            postMessage(str(R.string.vm_retry_done, sent, failed))
         }
     }
 
@@ -928,11 +994,11 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
         return when (outcome) {
             is SendOutcome.Dispatched -> true
             SendOutcome.NoObsidian -> {
-                _message.value = str(R.string.vm_skeleton_no_obsidian)
+                postMessage(str(R.string.vm_skeleton_no_obsidian))
                 false
             }
             is SendOutcome.Failed -> {
-                _message.value = str(R.string.vm_skeleton_failed, outcome.message)
+                postMessage(str(R.string.vm_skeleton_failed, outcome.message))
                 false
             }
         }

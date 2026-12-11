@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
             ShareTransTheme {
                 val viewModel: ShareViewModel = viewModel()
                 val state by viewModel.state.collectAsStateWithLifecycle()
-                val message by viewModel.message.collectAsStateWithLifecycle()
+                val notice by viewModel.notice.collectAsStateWithLifecycle()
 
                 LaunchedEffect(incoming) { viewModel.onShare(incoming) }
                 LaunchedEffect(importRequests) {
@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
                 when (screen) {
                     Screen.Share -> ShareScreen(
                         state = state,
-                        message = message,
+                        message = notice?.text,
                         onProfileChange = viewModel::setProfile,
                         onCleanupChange = viewModel::setCleanup,
                         onSelectTarget = viewModel::selectTarget,
@@ -158,6 +158,9 @@ class MainActivity : ComponentActivity() {
 
                     Screen.Settings -> SettingsScreen(
                         state = state,
+                        notice = notice,
+                        onUndo = viewModel::undoLastDelete,
+                        onNoticeShown = viewModel::messageShown,
                         onBack = { screen = Screen.Share },
                         language = language,
                         onLanguage = { picked ->
