@@ -2,143 +2,143 @@
 
 > **English** · [中文](README.zh.md)
 
-An Android share bridge for **any app**: share a highlighted passage or an entire note, and Obsiclip automatically strips junk formatting, wraps the text in your custom Markdown template, and appends it directly to the exact note and heading inside your Obsidian vault.
+An Android share bridge for **any app**. Share a highlighted passage or a full note, and Obsiclip strips away share clutter, applies your Markdown template, and appends it directly under the exact note and heading in your Obsidian vault.
 
-Works with any app capable of sharing text: reading apps (Readest, Kindle, Moon+ Reader, etc.), note-taking apps, browsers, and chats. It also plugs into the system text-selection menu under **"Process text"** — letting you capture text you highlighted directly without opening a share dialog. While Obsidian's official share target only dumps a standalone new note into the vault root, Obsiclip gives you full control over **which note**, **which section**, and **what format**.
+It works with any app that can share text—reading apps (Readest, Kindle, Moon+ Reader, etc.), note apps, browsers, and chats—and also registers in Android's text-selection menu under **"Process text"**, letting you capture a selection straight from the pop-up toolbar without opening a share sheet. Unlike Obsidian's built-in share target, which dumps a new standalone note into your vault root, Obsiclip lets you choose **which note**, **which heading**, and **which format**.
 
-**Kindle is the only app requiring specialized workarounds**, because it strictly blocks sharing or copying long passages in its reader screen — see [Clipboard workarounds](#when-a-share-dialog-refuses-common-with-kindle) and [Importing from Kindle's notebook screen](#experimental-importing-from-kindles-notebook-screen). These are dedicated solutions for one app's restrictions, not extra hurdles for normal use.
+**Only Kindle needs workarounds**, because its reader blocks sharing and copying long passages. See [Clipboard routes](#when-an-app-blocks-sharing-common-with-kindle) and [Importing from Kindle's Notebook](#experimental-importing-from-kindles-notebook-screen) for how Obsiclip handles that; every other app works out of the box.
 
-The interface is bilingual in **English and 简体中文** — it follows your device language by default and can be overridden in **Settings → Language**.
+The UI is available in **English and 简体中文**—following your system language by default, or switchable anytime in **Settings → Language**.
 
 ---
 
 | <img src="docs/screenshots/1en.jpg" alt="Screenshot 1" /> | <img src="docs/screenshots/2en.jpg" alt="Screenshot 2" /> | <img src="docs/screenshots/3en.jpg" alt="Screenshot 3" /> | <img src="docs/screenshots/4en.jpg" alt="Screenshot 4" /> |
 | :---: | :---: | :---: | :---: |
 
-## What It Does
+## How It Works
 
-Reading apps almost always clutter your highlights with unwanted boilerplate: share preambles, store purchase links, and "read more" promotions. Obsiclip runs a clean, multi-step pipeline:
+Reading apps routinely wrap shared excerpts in promotional junk—intro lines, store links, and "start reading free" footers. Obsiclip runs shared text through a clean pipeline before it touches your vault:
 
-1. **Strips promotional clutter** — Automatically deletes opening share intros (`"In ...'s book ... I read..."`), store links, lines containing nothing but URLs, and `"label + link"` promotional footers. Only the genuine quote remains.
-2. **Rejoins hard-wrapped lines** — Reconnects sentences split across multiple lines by EPUB/PDF screen layout (no space added for CJK characters, single space for Latin text, automatically rejoining hyphenated words). Intentionally formatted lists and headings are protected and left intact.
-3. **Applies Markdown templates with live preview** — Formats quotes cleanly (e.g. `> 「僕にはまだ、お母さんが必要なんだよ。」`) along with book metadata (`> — 平野啓一郎《本心》 #reading`). You can edit the text freely right before sending.
-4. **Writes cleanly via `obsidian://`** — Handled via URI calls so Obsidian itself performs the file writes. This keeps your internal wiki links, graph caches, and search indexes completely intact without touching files directly behind Obsidian's back.
+1. **Strips share boilerplate** — Removes intro preambles (`"In ...'s book ... I read..."`), bare URLs, store promos, and `"label: link"` footers, leaving only the passage itself.
+2. **Rejoins hard-wrapped lines** — Stitches together sentences broken across lines by EPUB/PDF layouts (no extra spaces between CJK characters, single spaces for Latin text, automatic hyphen rejoining) while leaving intentional lists and headings untouched.
+3. **Renders Markdown templates with live editing** — Formats excerpts cleanly (e.g. `> 「僕にはまだ、お母さんが必要なんだよ。」`) with book metadata (`> — 平野啓一郎《本心》 #reading`). You can edit the result directly before sending.
+4. **Writes safely via `obsidian://`** — Delegates file writes to Obsidian itself over URI, keeping your internal links, graph view, and search index intact without touching vault files behind Obsidian's back.
 
 > [!NOTE]
-> **Book titles are never guessed automatically.** Trying to extract book titles from shared text sounds clever until it misreads one, filing your excerpt into a brand-new duplicate note right next to the real one. Instead, Obsiclip **strictly separates the destination note from the book metadata**: configure a book once (title, author, year), and let your destination rules decide where the excerpt lands.
+> **Why Obsiclip never guesses book titles:** Auto-detecting a title from shared text works until the first time it guesses wrong and silently creates a duplicate note next to your real one. Obsiclip separates **where a note goes** (Destinations) from **what you're reading** (Books): enter a book's metadata once, and let your destination path template decide where it lands.
 
 ---
 
 ## Usage
 
-Share text from any app, or highlight text and choose **"Process text" → 拾曜Obsiclip** from the pop-up toolbar. The interface is arranged from top to bottom:
+Share text from any app, or highlight text and tap **"Process text" → 拾曜Obsiclip**. The capture screen flows from top to bottom:
 
-- **Write to Obsidian button** — Positioned right below the top bar. Text is usually cleaned and formatted the moment you open the app, so you can submit with a single tap without scrolling.
-- **Where it goes (Destination buttons)** — A horizontal row of destination buttons. Paths support dynamic placeholders like `{title}`, so a single `"Book Notes"` destination works for every book you read. Shows the resolved target note path and heading.
-- **What you're reading (Book buttons)** — A second row of buttons for your active reading list. Stores only metadata (title, author, year) and does not dictate where files are stored.
-- **Drag-and-drop reordering** — Both rows of buttons (and their lists in Settings) can be **reordered by long-pressing and dragging**. The display order stays in sync across the app.
-- **Preview & edit area** — Shows the final Markdown text that will be sent to Obsidian. Any manual edits you type in stick until you switch to a different destination or book.
-- **Cleaning rule toggles** — Quick switches at the bottom for instant rule tweaks. Base configuration (like write mode) lives in Settings as a set-once preference.
+- **Write to Obsidian** — Placed right below the top bar. Most shares arrive already cleaned and formatted, so you can send in one tap without scrolling.
+- **Destinations** — A horizontal row of target chips. Paths support placeholders like `{title}`, so a single `"Book Notes"` destination works across every book. The resolved file path and heading are shown right underneath.
+- **Books** — A second row for your active reading list. Stores metadata only (title, author, year) and never hard-codes where files live.
+- **Drag to reorder** — Long-press and drag chips in either row (or rows in Settings) to keep your frequent picks up front.
+- **Preview & edit** — Shows the exact Markdown that will be appended. Any manual edits stay intact until you switch destinations or books.
+- **Quick cleanup chips** — Toggle individual cleanup stages inline without leaving the capture screen.
 
-*(Note: "Create note skeleton" is available inside the `+` dialog when adding a book. It clearly shows the path that will be created to prevent write failures — do not check this if the note already exists in your vault.)*
+*(Tip: When adding a new book via `+`, you can check **"Create note skeleton"** to create the note and target heading up front—leave it unchecked if the note already exists.)*
 
-### When a Share Dialog Refuses (Common with Kindle)
+### When an App Blocks Sharing (Common with Kindle)
 
-Kindle's built-in share feature flatly rejects selections that are too long. Obsiclip provides three clipboard-based routes, ordered by convenience:
+Kindle's share sheet rejects long selections outright. Obsiclip gives you three clipboard-based paths:
 
-1. **Quick Settings tile** — Pull down your Android notification shade, tap the **Obsiclip** tile, and your copied text is pulled straight into the app.
-2. **Auto-read on open** — Opening Obsiclip from your home screen automatically reads your clipboard (can be toggled in Settings).
-3. **Manual "Read clipboard" button** — Tap the button inside the app anytime.
+1. **Quick Settings tile** — Pull down the shade and tap **Obsiclip** to pull your copied text straight in.
+2. **Auto-read on open** — Launch Obsiclip from your home screen or recents to adopt the clipboard automatically (toggleable in Settings).
+3. **Read clipboard button** — Tap inside the app anytime.
 
-All three share the exact same routine: select text in your reader → tap **Copy** → return to Obsiclip. Copying in Kindle is also noticeably cleaner than sharing — it skips the promotional intro and store links entirely.
-*(Note: Android 10+ restricts clipboard access to the currently focused app, which is why an explicit tap is required.)*
+The flow is the same for all three: select → **Copy** → switch to Obsiclip. Copying in Kindle also skips the share intro and store links altogether.
+*(Android 10+ restricts clipboard access to the foreground app, which is why a tap is required.)*
 
-### One-Tap Direct Share Shortcuts
+### One-Tap Direct Share
 
-Saved destinations automatically show up as **Direct Share shortcuts** at the top of Android's system share sheet. Tapping one writes directly into Obsidian **without opening the Obsiclip app at all** (reusing whichever book you last selected).
+Saved destinations appear as **Direct Share shortcuts** at the top of Android's share sheet. Tapping one appends directly to Obsidian **without opening Obsiclip**, reusing your last selected book.
 
 ### Experimental: Importing from Kindle's Notebook Screen
 
-Kindle forbids selecting long passages in its main reading screen, so both sharing and copying fail. However, on Kindle's **Notebook / Highlights** screen, **every highlight is exposed in Android's accessibility tree as readable plain text**. Reading this tree bypasses selection limits completely without needing copy-paste.
+Kindle blocks long selections in the reader, so both Share and Copy fail on long passages. On Kindle's **Notebook / Highlights** screen, however, every highlight is exposed in Android's accessibility tree as plain text.
 
-**Settings → Experimental → Start collecting** → Switch to Kindle and open the book's Notebook page → Obsiclip smoothly scrolls to the bottom and reads every highlight → Review the results via the system notification or in Settings.
+Go to **Settings → Experimental → Start collecting**, open the book's Notebook in Kindle, and Obsiclip scrolls through the list, collects every highlight, and lets you review them before writing.
 
-- **Requires Accessibility permission**, granted manually in Android settings. The service is strictly sandboxed to Kindle (`com.amazon.kindle`) and cannot observe any other application.
-- **Review before writing by default.** Kindle collapses long highlights in list view, and collapsed excerpts look identical to short ones. To avoid silent truncation, entries that look truncated or are already present in your note are left unchecked by default.
-- **Experimental feature.** Page parsing relies on Kindle's current UI structure; an upstream visual redesign from Amazon may break collection rules.
+- **Scoped accessibility permission** — Strictly restricted to `com.amazon.kindle`; it cannot read any other app.
+- **Review before writing** — Kindle collapses long highlights in list view. Suspected truncated entries and duplicates are unchecked by default so nothing gets silently clipped.
+- **Experimental** — Relies on Kindle's current UI structure and may require updates if Amazon redesigns the Notebook screen.
 
 ---
 
-## Writing to Obsidian
+## Obsidian Write Modes
 
-Two URI pathways are supported, both verified on real devices:
+Both URI modes have been verified on device:
 
-| Feature / Behavior | Advanced URI (Default & Recommended) | Built-in URI |
+| Capability | Advanced URI (Default) | Built-in URI |
 | :--- | :--- | :--- |
-| **Requires community plugin** | Yes ([Advanced URI](https://github.com/Vinzent03/obsidian-advanced-uri)) | No |
-| **Append to a specific heading** | ✅ Appends directly under your chosen section | ❌ Appends to the very end of the file only |
-| **Long text handling** | Automatically falls back to clipboard (>16k chars) | Automatically falls back to clipboard (>16k chars) |
-| **Completion callback (`x-success`)** | ✅ Supported on mobile | ❌ Not supported on mobile |
+| **Community plugin required** | Yes ([Advanced URI](https://github.com/Vinzent03/obsidian-advanced-uri)) | No |
+| **Append under a specific heading** | ✅ Appends at the end of your chosen section | ❌ Appends to the end of the file only |
+| **Long text (>16 KB)** | Automatic clipboard fallback | Automatic clipboard fallback |
+| **Return callback (`x-success`)** | ✅ Supported on mobile | ❌ Not supported on mobile |
 
 > [!WARNING]
-> **Two undocumented traps discovered through real device testing:**
-> 1. Obsidian's built-in URI **without `append=true` is a silent no-op on existing files** — no error is raised, and nothing is written.
-> 2. Advanced URI **silently does nothing when the target heading does not exist** (it will not even trigger `x-error`). For brand-new books, always ensure the note skeleton with the proper heading exists first.
+> **Two undocumented Obsidian URI quirks found on device:**
+> 1. Built-in `obsidian://new` **without `append=true` silently does nothing** on existing files—no error, no write.
+> 2. Advanced URI **silently does nothing if the target heading does not exist** (and does not trigger `x-error`). Create the note skeleton first for new books.
 
 ---
 
 ## Settings
 
-Settings are organized into four intent-driven groups (**Obsidian & Notes**, **Cleaning & Rules**, **Activity & Import**, and **App**), with a top **Quick Jump search bar**, live one-line summaries on every collapsed card, context-aware banners for pending imports/outbox/blank vault, and one-tap **Undo** snackbars when deleting items:
+Settings are organized into four intent-driven groups (**Obsidian & Notes**, **Cleaning & Rules**, **Activity & Import**, and **App**), featuring a top **Quick Jump search bar**, live one-line summaries on every collapsed card, context-aware attention banners (pending Kindle imports, queued outbox, or blank vault), and one-tap **Undo** snackbars when deleting items:
 
-- **Destinations** — Set target note path, target heading, formatting template, and default inbox. Paths support template tags like `{title}`.
-- **Books** — Manage book metadata: title, author, and year.
-- **Output Formats** — Default output template plus custom named presets, with live rendered preview. Precedence: **Destination format preset > Profile template > Default template**.
-- **Write Mode** — Switch between Advanced URI and Built-in URI, toggle auto-read clipboard on launch, and configure returning to source app.
-- **Target Defaults** — Default vault name, default section heading, and default path template for new destinations.
-- **Cleaning Pipeline** — Individual on/off switches for each cleaning step, plus default rule set selection.
-- **Custom Rules** — Create your own regex rules (`Whole-line deletion` and `Inline replacement`), with an optional custom template and an interactive **live rule preview** to test sample text before saving. **Regex syntax errors are highlighted directly in the editor**, ensuring broken patterns never fail silently.
-- **Per-App Rules** — Bind specific reading apps to designated rule sets. Precedence: **Pinned rule > Package name match > Default rule**.
-- **Language** — Choose between System default, English, or 简体中文. Takes effect immediately without losing text currently in progress.
-- **History & Outbox** — Filter sent history by status, destination, or search query; copy, load back into the editor, resend in one tap, or manage the offline outbox queue.
+- **Destinations** — Target note path templates (`{title}`, etc.), headings, format presets, and default inbox.
+- **Books** — Book metadata (title, author, year).
+- **Output Formats** — Global default template plus named presets with live rendered preview. Precedence: **Destination format > Rule set template > Default template**.
+- **Write Mode** — Advanced URI vs. Built-in URI, auto-read clipboard on launch, and return to source app after writing.
+- **Target Defaults** — Default vault name, heading, and path template for new destinations.
+- **Cleaning Pipeline** — Per-stage switches and global default rule set.
+- **Custom Rules** — Regex rules (`Whole-line deletion` and `Inline replacement`) with optional output templates, inline syntax-error highlighting, and an interactive **live rule preview** to test sample text before saving.
+- **Per-App Rules** — Bind specific apps to rule sets. Precedence: **Pinned rule > Package match > Default rule**.
+- **Language** — System default, English, or 简体中文, applied immediately without losing your current draft.
+- **History & Outbox** — Filter sent records by status, destination, or keyword; copy, load back into the editor, resend in one tap, or manage queued offline writes.
 
 > [!TIP]
-> **Why Obsidian opens when writing:** Android requires launching Obsidian to process URI actions. If you prefer not to get stuck inside Obsidian, turn on **"Return to source app after write"**. Obsiclip uses Obsidian's completion callback (`sharetoobsi://` via `x-success`) to seamlessly switch you back to your reading app the instant writing finishes.
+> **Why Obsidian opens on write:** Android launches Obsidian to handle any `obsidian://` URI. Enable **"Return to source app after write"** so Obsiclip listens for Obsidian's `x-success` callback (`sharetoobsi://`) and switches you straight back to your reader as soon as the write finishes.
 
 ---
 
 ## Roadmap
 
 - [x] Filter history records by status, target destination, and keyword search.
-- [x] Visual live preview for regex rules (paste sample text to preview line-by-line cleaning).
+- [x] Live preview for custom regex rules (test sample text line-by-line).
 - [ ] Batch import highlights exported from Amazon Notebook's web page.
 
 ---
 
 ## Build & Installation
 
-If `java`, `gradle`, or `adb` are not configured in your system `PATH`, use absolute paths:
+If `java`, `gradle`, or `adb` are not on `PATH`, use absolute paths:
 
 ```bash
-export JAVA_HOME="D:/DevEnv/AndroidStudioMy/jbr"          # Or Android Studio's bundled JBR path
+export JAVA_HOME="D:/DevEnv/AndroidStudioMy/jbr"          # Or Android Studio's bundled JBR
 ./gradlew :app:testDebugUnitTest                          # 54 pure-logic unit tests (no device required)
 ./gradlew :app:assembleDebug
 "$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe" install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-- **Build Dependencies**: Pinned to local Gradle cache for fully offline builds: **AGP 8.2.2 / Kotlin 1.9.22 / KSP 1.9.22-1.0.17 / Compose Compiler 1.5.10 / Compose BOM 2024.02.00 / compileSdk 34 / minSdk 26**.
-- **Installation prompt on HyperOS / MIUI (`INSTALL_FAILED_USER_RESTRICTED`)**: This error indicates the on-screen USB installation confirmation prompt was missed. Simply rerun the install command and tap confirm on your phone screen.
+- **Pinned offline toolchain**: **AGP 8.2.2 / Kotlin 1.9.22 / KSP 1.9.22-1.0.17 / Compose Compiler 1.5.10 / Compose BOM 2024.02.00 / compileSdk 34 / minSdk 26**.
+- **HyperOS / MIUI (`INSTALL_FAILED_USER_RESTRICTED`)**: The on-screen USB install confirmation timed out. Rerun the install command and tap Confirm on your phone.
 
 ---
 
 ## See Also
 
 - Vault conventions, schemas, and frontmatter templates: see your vault's `Vault Guide.md`.
-- Architecture design, URI quirks, and project code structure: see [`CLAUDE.md`](CLAUDE.md).
+- Architecture, Obsidian URI quirks, and code layout: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+- Release history and recent changes: [`CHANGELOG.md`](CHANGELOG.md).
 
 ---
 
 ## License
 
-[GNU AGPL-3.0](LICENSE). Use it, change it, share it — anyone distributing it, or running a
-modified version as a network service, must publish their source under the same terms.
+[GNU AGPL-3.0](LICENSE). Use it, modify it, share it—anyone distributing it or running a modified version as a network service must publish their source under the same terms.

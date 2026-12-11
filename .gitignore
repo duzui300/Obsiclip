@@ -12,4 +12,7 @@ captures/
 *.aab
 *.hprof
 *.keystore
+*.jks
+keystore.properties
+keystore/
 !debug.keystore
