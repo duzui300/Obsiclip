@@ -17,7 +17,7 @@ There is **no `java`, `gradle`, or `adb` on `PATH`** on this machine. Use absolu
 
 ```bash
 export JAVA_HOME="D:/DevEnv/AndroidStudioMy/jbr"          # Android Studio's bundled JBR 21
-./gradlew :app:testDebugUnitTest                          # 42 pure-logic tests, no device needed
+./gradlew :app:testDebugUnitTest                          # 54 pure-logic tests, no device needed
 ./gradlew :app:assembleDebug
 "$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe" install -r app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -78,11 +78,13 @@ None of this is in Obsidian's documentation.
 
 ```
 domain/     pure Kotlin, no Android — the whole pipeline, covered by JVM tests
-  Cleanup        the ordered stages that turn shared text into quote text
-  Template       {placeholder} rendering, with empty-value pruning
+  Cleanup        the ordered stages that turn shared text into quote text (+ inspect() for live previews)
+  Template       {placeholder} rendering, with empty-value pruning & pathProblem() validation
   ObsidianUri    builds both URIs; percent-encoding rules live here
   SourceProfile  share-chrome rules (universal) plus Kindle's own
   UserProfile    compiles the rules a user wrote, naming the ones that do not parse
+  HistoryFilter  pure status/target/query filter for history records
+  SettingsSearch multi-token case-insensitive matcher for settings quick-jump search
 send/       ObsidianSender: dispatch, clipboard fallback above 16k chars, failure kinds
             ShareShortcuts: pushes saved targets as Direct Share targets
 data/       Room (targets/books/formats/profiles/app_profiles/history/outbox) + DataStore
@@ -184,6 +186,5 @@ refuses is the end of a list, not a failure to drive it.
 
 - The collector's heuristics are unverified against a short-highlight notebook: a quote
   shorter than the length floor would be missed silently, and the floor is a guess.
-- No rule preview: the settings editor cannot replay a sample share through the rules.
 - `x-success` is used only to return the user to the source app; it is not treated as a
   write receipt, for the reason above.

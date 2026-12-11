@@ -12,7 +12,7 @@ The interface is bilingual in **English and 简体中文** — it follows your d
 
 ---
 
-| <img src="1en.jpg" alt="Screenshot 1" /> | <img src="2en.jpg" alt="Screenshot 2" /> | <img src="3en.jpg" alt="Screenshot 3" /> | <img src="4en.jpg" alt="Screenshot 4" /> |
+| <img src="docs/screenshots/1en.jpg" alt="Screenshot 1" /> | <img src="docs/screenshots/2en.jpg" alt="Screenshot 2" /> | <img src="docs/screenshots/3en.jpg" alt="Screenshot 3" /> | <img src="docs/screenshots/4en.jpg" alt="Screenshot 4" /> |
 | :---: | :---: | :---: | :---: |
 
 ## What It Does
@@ -89,18 +89,18 @@ Two URI pathways are supported, both verified on real devices:
 
 ## Settings
 
-Settings sections are neatly grouped and collapsible (collapsed by default):
+Settings are organized into four intent-driven groups (**Obsidian & Notes**, **Cleaning & Rules**, **Activity & Import**, and **App**), with a top **Quick Jump search bar**, live one-line summaries on every collapsed card, context-aware banners for pending imports/outbox/blank vault, and one-tap **Undo** snackbars when deleting items:
 
 - **Destinations** — Set target note path, target heading, formatting template, and default inbox. Paths support template tags like `{title}`.
 - **Books** — Manage book metadata: title, author, and year.
-- **Output Formats** — Default output template plus custom named presets. Precedence: **Destination format preset > Profile template > Default template**.
+- **Output Formats** — Default output template plus custom named presets, with live rendered preview. Precedence: **Destination format preset > Profile template > Default template**.
 - **Write Mode** — Switch between Advanced URI and Built-in URI, toggle auto-read clipboard on launch, and configure returning to source app.
 - **Target Defaults** — Default vault name, default section heading, and default path template for new destinations.
 - **Cleaning Pipeline** — Individual on/off switches for each cleaning step, plus default rule set selection.
-- **Custom Rules** — Create your own regex rules (`Whole-line deletion` and `Inline replacement`), with an optional custom template. **Regex syntax errors are highlighted directly in the editor**, ensuring broken patterns never fail silently.
+- **Custom Rules** — Create your own regex rules (`Whole-line deletion` and `Inline replacement`), with an optional custom template and an interactive **live rule preview** to test sample text before saving. **Regex syntax errors are highlighted directly in the editor**, ensuring broken patterns never fail silently.
 - **Per-App Rules** — Bind specific reading apps to designated rule sets. Precedence: **Pinned rule > Package name match > Default rule**.
 - **Language** — Choose between System default, English, or 简体中文. Takes effect immediately without losing text currently in progress.
-- **History & Outbox** — Review sent history, destination paths, send status, one-tap resend, and pending outbox queue.
+- **History & Outbox** — Filter sent history by status, destination, or search query; copy, load back into the editor, resend in one tap, or manage the offline outbox queue.
 
 > [!TIP]
 > **Why Obsidian opens when writing:** Android requires launching Obsidian to process URI actions. If you prefer not to get stuck inside Obsidian, turn on **"Return to source app after write"**. Obsiclip uses Obsidian's completion callback (`sharetoobsi://` via `x-success`) to seamlessly switch you back to your reading app the instant writing finishes.
@@ -109,8 +109,8 @@ Settings sections are neatly grouped and collapsible (collapsed by default):
 
 ## Roadmap
 
-- [ ] Filter history records by target destination and source app.
-- [ ] Visual live preview for regex rules (paste sample text to preview line-by-line cleaning).
+- [x] Filter history records by status, target destination, and keyword search.
+- [x] Visual live preview for regex rules (paste sample text to preview line-by-line cleaning).
 - [ ] Batch import highlights exported from Amazon Notebook's web page.
 
 ---
@@ -121,7 +121,7 @@ If `java`, `gradle`, or `adb` are not configured in your system `PATH`, use abso
 
 ```bash
 export JAVA_HOME="D:/DevEnv/AndroidStudioMy/jbr"          # Or Android Studio's bundled JBR path
-./gradlew :app:testDebugUnitTest                          # 42 pure-logic unit tests (no device required)
+./gradlew :app:testDebugUnitTest                          # 54 pure-logic unit tests (no device required)
 ./gradlew :app:assembleDebug
 "$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe" install -r app/build/outputs/apk/debug/app-debug.apk
 ```
