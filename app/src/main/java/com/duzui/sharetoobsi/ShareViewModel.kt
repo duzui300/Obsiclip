@@ -1,6 +1,8 @@
 package com.duzui.sharetoobsi
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.duzui.sharetoobsi.data.AppProfileEntity
@@ -14,6 +16,7 @@ import com.duzui.sharetoobsi.data.TargetEntity
 import com.duzui.sharetoobsi.domain.Cleanup
 import com.duzui.sharetoobsi.domain.CleanupOptions
 import com.duzui.sharetoobsi.domain.Defaults
+import com.duzui.sharetoobsi.domain.PathProblem
 import com.duzui.sharetoobsi.domain.SourceProfile
 import com.duzui.sharetoobsi.domain.SourceProfiles
 import com.duzui.sharetoobsi.domain.Template
@@ -23,6 +26,7 @@ import com.duzui.sharetoobsi.domain.WriteRequest
 import com.duzui.sharetoobsi.domain.userProfile
 import com.duzui.sharetoobsi.domain.userProfileId
 import com.duzui.sharetoobsi.send.ACTION_ARM_KINDLE_IMPORT
+import com.duzui.sharetoobsi.send.ObsidianSender
 import com.duzui.sharetoobsi.send.SendOutcome
 import com.duzui.sharetoobsi.send.ShareShortcuts
 import java.time.LocalDate
@@ -82,6 +86,8 @@ data class ShareUiState(
     val importEntries: List<ImportEntry> = emptyList(),
     /** A finished run the user has not looked at yet. */
     val pendingImportCount: Int = 0,
+    /** Failed sends waiting in the outbox for a foreground retry. */
+    val outboxCount: Int = 0,
 ) {
     /**
      * An explicit selection first, then the user's chosen default, then whatever sorts
@@ -140,6 +146,12 @@ data class ShareUiState(
     val targetPath: String = chosenTarget
         ?.let { Template.substitute(it.path, values).trim() }
         ?: Defaults.INBOX_NOTE
+
+    /** Non-null when the resolved path has an empty filename or leftover placeholder. */
+    val pathProblem: PathProblem? = Template.pathProblem(targetPath)
+
+    /** True when the rendered payload will automatically route through the clipboard. */
+    val exceedsInlineLimit: Boolean = payload.length > ObsidianSender.INLINE_LIMIT
 
     /**
      * A heading that does not exist makes the Advanced URI silently write nothing, so a
@@ -242,13 +254,17 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
             history.observeRecent().collect { rows -> _state.update { it.copy(history = rows) } }
         }
         viewModelScope.launch {
+            outbox.observeAll().collect { rows -> _state.update { it.copy(outboxCount = rows.size) } }
+        }
+        viewModelScope.launch {
             withContext(Dispatchers.IO) { launchableApps(getApplication()) }.let { apps ->
                 _state.update { it.copy(installedApps = apps) }
             }
         }
         viewModelScope.launch {
             formatDao.observeAll().collect { rows ->
-                if (!_state.value.settings.presetFormatsSeeded) {
+                val currentSettings = container.settings.settings.first()
+                if (!currentSettings.presetFormatsSeeded) {
                     // Offered once, then they are the user's to edit or delete.
                     container.settings.update { it.copy(presetFormatsSeeded = true) }
                     if (rows.isEmpty()) {
@@ -269,7 +285,8 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             targets.observeAll().collect { list ->
-                if (!_state.value.settings.defaultTargetSeeded) {
+                val currentSettings = container.settings.settings.first()
+                if (!currentSettings.defaultTargetSeeded) {
                     // Offered once, not restored when missing: from here the inbox is an
                     // ordinary target — reorderable, editable, removable — so putting it
                     // back after the user deleted it would be overriding them.
@@ -386,6 +403,28 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
 
     fun editPayload(value: String) = _state.update { it.copy(payloadOverride = value) }
     fun regenerate() = _state.update { it.copy(payloadOverride = null) }
+
+    fun clearInput() = _state.update {
+        it.copy(raw = "", origin = OriginKind.None, sourcePackage = null, payloadOverride = null)
+    }
+
+    fun copyToClipboard(text: String) {
+        if (text.isBlank()) return
+        getApplication<Application>().getSystemService(ClipboardManager::class.java)
+            ?.setPrimaryClip(ClipData.newPlainText(str(R.string.clip_label), text))
+        _message.value = str(R.string.vm_copied)
+    }
+
+    fun loadFromHistory(entry: HistoryEntity) {
+        _state.update {
+            it.copy(
+                raw = entry.payload,
+                origin = OriginKind.None,
+                sourcePackage = null,
+                payloadOverride = entry.payload,
+            )
+        }
+    }
 
     fun setVault(value: String) = settings { it.copy(vault = value) }
     fun setHeading(value: String) = settings { it.copy(heading = value) }
@@ -552,12 +591,13 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch {
+            val existing = rowId?.let { id -> _state.value.formats.firstOrNull { it.id == id } }
             formatDao.upsert(
                 FormatEntity(
                     id = rowId ?: 0,
                     name = name.trim(),
                     template = template,
-                    sortOrder = _state.value.formats.size,
+                    sortOrder = existing?.sortOrder ?: _state.value.formats.size,
                 )
             )
             _message.value = str(R.string.vm_format_saved, name)
@@ -777,8 +817,10 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
             )
         )
 
+        record(current, outcome, payload = block)
+
         container.kindleImport.clear()
-        _state.update { it.copy(importEntries = emptyList()) }
+        _state.update { it.copy(importEntries = emptyList(), pendingImportCount = 0) }
 
         _message.value = when (outcome) {
             is SendOutcome.Dispatched -> str(R.string.vm_import_written, chosen.size, current.targetPath)
@@ -896,14 +938,18 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun record(state: ShareUiState, outcome: SendOutcome) {
+    private fun record(
+        state: ShareUiState,
+        outcome: SendOutcome,
+        payload: String = state.payload,
+    ) {
         viewModelScope.launch {
             history.insert(
                 HistoryEntity(
                     createdAt = System.currentTimeMillis(),
                     targetPath = state.targetPath,
                     heading = state.effectiveHeading,
-                    payload = state.payload,
+                    payload = payload,
                     outcome = outcome::class.simpleName ?: "Unknown",
                     viaClipboard = (outcome as? SendOutcome.Dispatched)?.viaClipboard == true,
                     detail = (outcome as? SendOutcome.Failed)?.message.orEmpty(),
@@ -916,7 +962,7 @@ class ShareViewModel(application: Application) : AndroidViewModel(application) {
                         vault = state.settings.vault,
                         filePath = state.targetPath,
                         heading = state.effectiveHeading,
-                        payload = state.payload,
+                        payload = payload,
                         mode = state.settings.mode.name,
                         lastError = outcome.toString(),
                     )
