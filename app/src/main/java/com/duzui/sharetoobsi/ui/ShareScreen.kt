@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,8 +47,9 @@ import com.duzui.sharetoobsi.OriginKind
 import com.duzui.sharetoobsi.R
 import com.duzui.sharetoobsi.ShareUiState
 import com.duzui.sharetoobsi.TargetDraft
+import com.duzui.sharetoobsi.domain.CleanupOptions
+import com.duzui.sharetoobsi.domain.PathProblem
 import com.duzui.sharetoobsi.domain.SourceProfile
-import com.duzui.sharetoobsi.domain.SourceProfiles
 import com.duzui.sharetoobsi.domain.WriteMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,6 +58,7 @@ fun ShareScreen(
     state: ShareUiState,
     message: String?,
     onProfileChange: (SourceProfile) -> Unit,
+    onCleanupChange: (CleanupOptions) -> Unit,
     onSelectTarget: (Long?) -> Unit,
     onMoveTarget: (Int, Int) -> Unit,
     onSaveTarget: (TargetDraft) -> Unit,
@@ -64,9 +67,12 @@ fun ShareScreen(
     onSaveBook: (BookDraft) -> Unit,
     onDeriveSkeletonPath: (String) -> String,
     onReadClipboard: () -> Unit,
+    onCopyPayload: () -> Unit,
+    onClearInput: () -> Unit,
     onPayloadEdit: (String) -> Unit,
     onRegenerate: () -> Unit,
     onSend: () -> Unit,
+    onRetryOutbox: () -> Unit,
     onOpenSettings: () -> Unit,
     onMessageShown: () -> Unit,
 ) {
@@ -127,10 +133,15 @@ fun ShareScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (state.outboxCount > 0) {
+                OutboxBanner(count = state.outboxCount, onRetry = onRetryOutbox)
+            }
+
             // First thing under the app bar: the common case is that the text arrived
             // already processed, so sending should never require a scroll.
             Button(
                 onClick = onSend,
+                enabled = state.raw.isNotBlank() && state.pathProblem == null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
@@ -155,10 +166,43 @@ fun ShareScreen(
             if (state.raw.isBlank()) {
                 EmptyState(originText(state), onReadClipboard)
             } else {
-                PayloadField(state, onPayloadEdit, onRegenerate, onReadClipboard)
+                PayloadField(
+                    state = state,
+                    onEdit = onPayloadEdit,
+                    onRegenerate = onRegenerate,
+                    onReadClipboard = onReadClipboard,
+                    onCopy = onCopyPayload,
+                    onClear = onClearInput,
+                )
             }
 
             SourcePicker(state, onProfileChange)
+            QuickCleanupRow(state.settings.cleanup, onCleanupChange)
+        }
+    }
+}
+
+@Composable
+private fun OutboxBanner(count: Int, onRetry: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.share_outbox_banner, count),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onRetry) {
+                Text(stringResource(R.string.share_outbox_retry))
+            }
         }
     }
 }
@@ -217,6 +261,17 @@ private fun DestinationSection(
                 )
             }
             Text(state.targetPath, style = MaterialTheme.typography.bodyMedium)
+            state.pathProblem?.let { problem ->
+                Text(
+                    when (problem) {
+                        PathProblem.Blank -> stringResource(R.string.share_path_blank)
+                        PathProblem.MissingFilename -> stringResource(R.string.share_path_missing_filename)
+                        PathProblem.UnresolvedPlaceholder -> stringResource(R.string.share_path_unresolved)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             Text(
                 when {
                     state.settings.mode == WriteMode.OFFICIAL ->
@@ -313,6 +368,8 @@ private fun PayloadField(
     onEdit: (String) -> Unit,
     onRegenerate: () -> Unit,
     onReadClipboard: () -> Unit,
+    onCopy: () -> Unit,
+    onClear: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -321,10 +378,8 @@ private fun PayloadField(
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onReadClipboard) { Text(stringResource(R.string.share_reread_clipboard)) }
-            if (state.payloadOverride != null) {
-                TextButton(onClick = onRegenerate) { Text(stringResource(R.string.share_regenerate)) }
-            }
+            TextButton(onClick = onCopy) { Text(stringResource(R.string.share_copy)) }
+            TextButton(onClick = onClear) { Text(stringResource(R.string.share_clear)) }
         }
         OutlinedTextField(
             value = state.payload,
@@ -336,10 +391,24 @@ private fun PayloadField(
                 .heightIn(min = 180.dp, max = 320.dp),
             textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
         )
-        Text(
-            stringResource(R.string.share_origin_chars, originText(state), state.raw.length),
-            style = MaterialTheme.typography.bodySmall,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.share_origin_chars, originText(state), state.raw.length),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onReadClipboard) { Text(stringResource(R.string.share_reread_clipboard)) }
+            if (state.payloadOverride != null) {
+                TextButton(onClick = onRegenerate) { Text(stringResource(R.string.share_regenerate)) }
+            }
+        }
+        if (state.exceedsInlineLimit) {
+            Text(
+                stringResource(R.string.share_clipboard_fallback_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 
@@ -351,7 +420,7 @@ private fun SourcePicker(state: ShareUiState, onProfileChange: (SourceProfile) -
         Text(stringResource(R.string.share_rules_label), modifier = Modifier.weight(1f))
         OutlinedButton(onClick = { expanded = true }) { Text(profileLabel(state.profile)) }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            SourceProfiles.ALL.forEach { profile ->
+            state.availableProfiles.forEach { profile ->
                 DropdownMenuItem(
                     text = { Text(profileLabel(profile)) },
                     onClick = {
@@ -361,5 +430,38 @@ private fun SourcePicker(state: ShareUiState, onProfileChange: (SourceProfile) -
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickCleanupRow(
+    cleanup: CleanupOptions,
+    onCleanupChange: (CleanupOptions) -> Unit,
+) {
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = cleanup.unwrapLines,
+            onClick = { onCleanupChange(cleanup.copy(unwrapLines = !cleanup.unwrapLines)) },
+            label = { Text(stringResource(R.string.share_quick_unwrap)) },
+        )
+        FilterChip(
+            selected = cleanup.wrapQuote,
+            onClick = { onCleanupChange(cleanup.copy(wrapQuote = !cleanup.wrapQuote)) },
+            label = { Text(stringResource(R.string.share_quick_quote)) },
+        )
+        FilterChip(
+            selected = cleanup.wrapHighlight,
+            onClick = { onCleanupChange(cleanup.copy(wrapHighlight = !cleanup.wrapHighlight)) },
+            label = { Text(stringResource(R.string.share_quick_highlight)) },
+        )
+        FilterChip(
+            selected = cleanup.stripBoilerplate,
+            onClick = { onCleanupChange(cleanup.copy(stripBoilerplate = !cleanup.stripBoilerplate)) },
+            label = { Text(stringResource(R.string.share_quick_strip)) },
+        )
     }
 }

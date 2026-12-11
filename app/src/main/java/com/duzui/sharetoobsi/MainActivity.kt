@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -117,11 +118,24 @@ class MainActivity : ComponentActivity() {
                     if (tileAdoptRequests > 0) viewModel.adoptClipboardIfEnabled(force = true)
                 }
 
+                BackHandler(enabled = screen != Screen.Share) {
+                    when (screen) {
+                        Screen.History -> screen = Screen.Settings
+                        Screen.Import -> {
+                            viewModel.dismissImport()
+                            screen = Screen.Share
+                        }
+                        Screen.Settings -> screen = Screen.Share
+                        Screen.Share -> Unit
+                    }
+                }
+
                 when (screen) {
                     Screen.Share -> ShareScreen(
                         state = state,
                         message = message,
                         onProfileChange = viewModel::setProfile,
+                        onCleanupChange = viewModel::setCleanup,
                         onSelectTarget = viewModel::selectTarget,
                         onMoveTarget = viewModel::moveTarget,
                         onSaveTarget = viewModel::saveTarget,
@@ -132,9 +146,12 @@ class MainActivity : ComponentActivity() {
                         onReadClipboard = {
                             viewModel.readFromClipboard(ClipboardReader.read(this@MainActivity))
                         },
+                        onCopyPayload = { viewModel.copyToClipboard(state.payload) },
+                        onClearInput = viewModel::clearInput,
                         onPayloadEdit = viewModel::editPayload,
                         onRegenerate = viewModel::regenerate,
                         onSend = viewModel::send,
+                        onRetryOutbox = viewModel::retryOutbox,
                         onOpenSettings = { screen = Screen.Settings },
                         onMessageShown = viewModel::messageShown,
                     )
@@ -206,6 +223,11 @@ class MainActivity : ComponentActivity() {
                         entries = state.history,
                         onBack = { screen = Screen.Settings },
                         onResend = viewModel::resend,
+                        onCopy = viewModel::copyToClipboard,
+                        onLoadInEditor = { entry ->
+                            viewModel.loadFromHistory(entry)
+                            screen = Screen.Share
+                        },
                         onClear = viewModel::clearHistory,
                     )
                 }

@@ -4,12 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,10 +27,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.duzui.sharetoobsi.R
 import com.duzui.sharetoobsi.data.FormatEntity
+import com.duzui.sharetoobsi.domain.Defaults
 import com.duzui.sharetoobsi.domain.Template
+import com.duzui.sharetoobsi.domain.TemplateValues
+import java.time.LocalDate
 
 /**
  * Named output shapes, so a target can pick one instead of everybody editing the one
@@ -132,6 +138,35 @@ private fun FormatEditorDialog(
                     stringResource(R.string.formats_example),
                     style = MaterialTheme.typography.bodySmall,
                 )
+                if (template.isNotBlank()) {
+                    val samplePreview = Template.render(
+                        template,
+                        TemplateValues(
+                            text = stringResource(R.string.formats_preview_sample_text),
+                            title = stringResource(R.string.formats_preview_sample_title),
+                            author = stringResource(R.string.formats_preview_sample_author),
+                            year = "2024",
+                            tags = Defaults.TAGS,
+                            page = "p. 42",
+                            date = LocalDate.now().toString(),
+                        ),
+                    )
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.formats_preview_label),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                            Text(
+                                samplePreview,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {

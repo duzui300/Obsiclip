@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -159,16 +160,30 @@ fun SettingsScreen(
                 title = { Text(stringResource(R.string.settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back),
+                        )
                     }
                 },
                 actions = {
-                    Text(
-                        if (collapsed.isEmpty()) stringResource(R.string.settings_expand_all)
-                        else stringResource(R.string.settings_collapse_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(end = 12.dp),
-                    )
+                    val allExpanded = collapsed.isEmpty()
+                    TextButton(
+                        onClick = {
+                            collapsed = if (allExpanded) {
+                                ArrayList(SettingsSection.entries.map { it.name })
+                            } else {
+                                ArrayList()
+                            }
+                        },
+                    ) {
+                        Text(
+                            stringResource(
+                                if (allExpanded) R.string.settings_collapse_all
+                                else R.string.settings_expand_all
+                            )
+                        )
+                    }
                 },
             )
         },
@@ -197,7 +212,7 @@ fun SettingsScreen(
                 )
             }
 
-            Section(SettingsSection.Destinations, collapsed, ::toggle) {
+            Section(SettingsSection.Destinations, collapsed, ::toggle, count = state.savedTargets.size) {
                 Text(
                     stringResource(R.string.settings_destinations_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -284,7 +299,7 @@ fun SettingsScreen(
                 }
             }
 
-            Section(SettingsSection.Books, collapsed, ::toggle) {
+            Section(SettingsSection.Books, collapsed, ::toggle, count = state.savedBooks.size) {
                 Text(
                     stringResource(R.string.settings_books_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -332,7 +347,7 @@ fun SettingsScreen(
                 }
             }
 
-            Section(SettingsSection.Formats, collapsed, ::toggle) {
+            Section(SettingsSection.Formats, collapsed, ::toggle, count = state.formats.size) {
                 Field(
                     stringResource(R.string.settings_default_format),
                     settings.template,
@@ -429,16 +444,17 @@ fun SettingsScreen(
                 )
             }
 
-            Section(SettingsSection.CustomRules, collapsed, ::toggle) {
+            Section(SettingsSection.CustomRules, collapsed, ::toggle, count = state.userProfiles.size) {
                 RulesSection(
                     userProfiles = state.userProfiles,
                     placeholderTemplate = settings.template,
+                    initialSample = state.raw,
                     onSave = onSaveProfile,
                     onDelete = onDeleteProfile,
                 )
             }
 
-            Section(SettingsSection.AppRules, collapsed, ::toggle) {
+            Section(SettingsSection.AppRules, collapsed, ::toggle, count = state.appMappings.size) {
                 AppProfileSection(
                     installedApps = state.installedApps,
                     mappings = state.appMappings,
@@ -469,7 +485,7 @@ fun SettingsScreen(
                 }
             }
 
-            Section(SettingsSection.Records, collapsed, ::toggle) {
+            Section(SettingsSection.Records, collapsed, ::toggle, count = state.history.size) {
                 OutlinedButton(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.settings_history_button, state.history.size))
                 }
@@ -477,7 +493,15 @@ fun SettingsScreen(
                 stringResource(R.string.settings_outbox_hint),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Button(onClick = onRetryOutbox) { Text(stringResource(R.string.settings_retry_now)) }
+                Button(onClick = onRetryOutbox) {
+                    Text(
+                        if (state.outboxCount > 0) {
+                            stringResource(R.string.settings_retry_now_count, state.outboxCount)
+                        } else {
+                            stringResource(R.string.settings_retry_now)
+                        }
+                    )
+                }
             }
             Section(SettingsSection.Experimental, collapsed, ::toggle) {
                 Text(
@@ -587,10 +611,12 @@ private fun Section(
     section: SettingsSection,
     collapsed: List<String>,
     onToggle: (SettingsSection) -> Unit,
+    count: Int? = null,
     content: @Composable () -> Unit,
 ) {
     val key = section.name
     val folded = key in collapsed
+    val title = stringResource(section.labelRes)
     HorizontalDivider()
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -600,7 +626,7 @@ private fun Section(
             .padding(vertical = 8.dp),
     ) {
         Text(
-            stringResource(section.labelRes),
+            if (count != null && count > 0) "$title ($count)" else title,
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.weight(1f),
         )

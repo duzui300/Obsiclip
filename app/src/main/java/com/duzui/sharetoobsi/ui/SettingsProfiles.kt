@@ -41,6 +41,7 @@ import com.duzui.sharetoobsi.domain.SourceProfiles
 fun RulesSection(
     userProfiles: List<ProfileEntity>,
     placeholderTemplate: String,
+    initialSample: String = "",
     onSave: (Long?, String, String, String, String) -> Unit,
     onDelete: (ProfileEntity) -> Unit,
 ) {
@@ -51,6 +52,7 @@ fun RulesSection(
         ProfileEditorDialog(
             existing = editing,
             placeholderTemplate = placeholderTemplate,
+            initialSample = initialSample,
             onDismiss = {
                 creating = false
                 editing = null
@@ -63,8 +65,6 @@ fun RulesSection(
         )
     }
 
-    // Fetched up front: a lambda that is not itself composable cannot call stringResource.
-    val lineRules = stringResource(R.string.profiles_line_rules)
     val ownTemplate = stringResource(R.string.profiles_own_template)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -76,15 +76,21 @@ fun RulesSection(
         }
 
         userProfiles.forEach { profile ->
+            val lineCount = profile.lineRules.lines().count { it.isNotBlank() }
+            val inlineCount = profile.inlineRules.lines().count { it.isNotBlank() }
+            val lineSummary = stringResource(R.string.profiles_line_rules, lineCount).trim()
+            val inlineSummary = if (inlineCount > 0) {
+                stringResource(R.string.profiles_inline_rules, inlineCount)
+            } else {
+                ""
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(profile.name, style = MaterialTheme.typography.bodyMedium)
                     Text(
                         buildString {
-                            append(profile.lineRules.lines().count { it.isNotBlank() })
-                                .append(lineRules)
-                            val inline = profile.inlineRules.lines().count { it.isNotBlank() }
-                            if (inline > 0) append(stringResource(R.string.profiles_inline_rules, inline))
+                            append(lineSummary)
+                            append(inlineSummary)
                             if (profile.template.isNotBlank()) append(ownTemplate)
                         },
                         style = MaterialTheme.typography.bodySmall,
